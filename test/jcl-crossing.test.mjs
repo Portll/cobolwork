@@ -183,3 +183,32 @@ test('a TSO CALL parameter and a DSN RUN PARMS reach the program as PARM does, a
   assert.ok(!rules(tso("  CALL 'PAY.LOAD(RUNCMD)'")).includes('jcl-parm-to-os-command'), 'a CALL with no parameter string passes none');
   assert.ok(rules(tso("  CALL 'PAY.LOAD(RDSYSIN)'")).includes('jcl-instream-to-os-command'));
 });
+
+const AS = (id) => TAKES_PARM.replace('RUNCMD', id);
+const RUN_MAIN = ['//RUNJOB   JOB (ACCT)', "//STEP010  EXEC PGM=MAIN,PARM='SOMETHING'"].join('\n');
+
+test('a step runs the program of that name in its own directory, not every program of that name', () => {
+  const root = tree({
+    'a/MAIN.cbl': AS('MAIN'), 'a/RUN.jcl': RUN_MAIN,
+    'b/MAIN.cbl': AS('MAIN'), 'b/RUN.jcl': RUN_MAIN,
+  });
+  const rep = scan(root);
+  const hits = rep.findings.filter((f) => f.rule === 'jcl-parm-to-os-command');
+  assert.equal(hits.length, 2);
+  for (const dir of ['a', 'b']) {
+    const own = hits.filter((f) => f.path.startsWith(`${dir}/`));
+    assert.equal(own.length, 1);
+    assert.ok(own[0].related.some((r) => r.path === `${dir}/RUN.jcl`));
+    assert.ok(!own[0].related.some((r) => r.path.endsWith('.jcl') && r.path !== `${dir}/RUN.jcl`));
+  }
+  assert.equal(rep.summary.jclStepsUndetermined, undefined);
+});
+
+test('a program name held twice, neither in the job directory, is undetermined and builds no route', () => {
+  const root = tree({ 'a/MAIN.cbl': AS('MAIN'), 'b/MAIN.cbl': AS('MAIN'), 'jcl/RUN.jcl': RUN_MAIN });
+  const rep = scan(root);
+  assert.ok(!rep.findings.some((f) => f.rule === 'jcl-parm-to-os-command'));
+  assert.equal(rep.summary.jclStepsUndetermined.length, 1);
+  assert.match(rep.summary.jclStepsUndetermined[0], /jcl\/RUN\.jcl:2: MAIN is held by 2 programs/);
+  assert.equal(rep.summary.coverageIncomplete, true);
+});

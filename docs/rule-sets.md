@@ -56,6 +56,11 @@ entries, a program none of them reaches is reported as context (`program-without
 another program spells its name in a literal - a menu that transfers through a table of names - or
 any program went unread, since the missing caller may be among them.
 
+A step whose program name several programs share runs the one in the job's own directory, or else the
+one sharing the longest directory prefix with the job. When that leaves more than one, no route is built
+into any of them: the flow summary lists the step in `jclStepsUndetermined` (`file:line: reason`) and sets
+`coverageIncomplete`.
+
 **The job is the entry point.** A JCL step chooses the program, hands it a `PARM` and fills the DD
 names it reads, and all of that is written in files anyone who can commit can edit. `PARM=` is
 followed into the program's first `PROCEDURE DIVISION USING` item, and in-stream data on a DD is

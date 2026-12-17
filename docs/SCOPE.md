@@ -6,7 +6,7 @@ commands, options, document versions and source kinds of the build you have.
 
 ## What it needs
 
-- Node 22.20 or later (`engines` in `package.json`). No dependencies, runtime or development.
+- Node 26 or later (`engines` in `package.json`). No dependencies, runtime or development.
 - Nothing else for `scan`, `flow`, `inventory`, `diff`, `parse`, `sbom`, `baseline`, `explain` and `tui`.
 - ironwork, a COBOL compiler and runtime, is optional. `build`, `gate` and `advise --ironwork` use it
   to compile and check programs; run-based evidence (`COBOLWORK_EXECUTION`, `COBOLWORK_ABENDS`) comes

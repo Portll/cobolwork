@@ -14,7 +14,7 @@
   },
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.20.0"
   },
   "bin": {
     "cobolwork": "bin/cobolwork.mjs"

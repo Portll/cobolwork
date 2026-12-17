@@ -1,7 +1,7 @@
 # cobolwork
 
 [![CI](https://github.com/Portll/cobolwork/actions/workflows/ci.yml/badge.svg)](https://github.com/Portll/cobolwork/actions/workflows/ci.yml)
-[![Node](https://img.shields.io/badge/node-%E2%89%A522-informational)](https://nodejs.org)
+[![Node](https://img.shields.io/badge/node-%E2%89%A522.20-informational)](https://nodejs.org)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-informational)](package.json)
 [![Licence](https://img.shields.io/badge/licence-AGPL--3.0--or--later-informational)](LICENSE)
 
@@ -34,7 +34,7 @@ follows. To run from a checkout instead:
 
     git clone https://github.com/Portll/cobolwork && cd cobolwork && npm link
 
-Node 22 or later. No dependencies, runtime or development. `npm link` puts `cobolwork` on your PATH;
+Node 22.20 or later. No dependencies, runtime or development. `npm link` puts `cobolwork` on your PATH;
 adding `bin/` to PATH does the same thing. GnuCOBOL is needed only to regrade the parser or validate
 benchmark cases. In a GitHub workflow, `uses: Portll/cobolwork@main` runs the build gate on a pull
 request and writes SARIF for code scanning: [docs/github-action.md](docs/github-action.md).
@@ -65,7 +65,7 @@ followed, and nothing is run.
 Unmeasured: rule precision is counted per label stratum (execution, planted, synthetic and model), and
 some error-severity rules have no label in any stratum. `bench/precision.mjs` lists them.
 
-Needs: Node 22 or later and no dependencies. ironwork is optional, for `build`, `gate` and compile checks.
+Needs: Node 22.20 or later and no dependencies. ironwork is optional, for `build`, `gate` and compile checks.
 
 [docs/SCOPE.md](docs/SCOPE.md) gives each of these with where to check it.
 

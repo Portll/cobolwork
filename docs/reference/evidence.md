@@ -7,7 +7,7 @@ Verify, seal, anchor or sign the evidence a run records.
 ## Usage
 
 ```
-cobolwork evidence verify|seal|anchor|sign [statement] [options]
+cobolwork evidence verify|seal|anchor|sign|keygen [statement] [options]
 ```
 
 ## Options
@@ -15,10 +15,12 @@ cobolwork evidence verify|seal|anchor|sign [statement] [options]
 | Option | What it does |
 |---|---|
 | `--evidence <dir>` | Record this run in a hash-chained journal and ledger in this directory, or in COBOLWORK_EVIDENCE. |
+| `--mldsa-key <file>` | Sign with this ML-DSA-65 key (PKCS#8, mode 0600); with --ssh-key or --signer the seal carries both signatures. evidence keygen writes one. |
 | `--ssh-key <file>` | Sign with this SSH key. |
 | `--signer <program>` | Sign with this program. |
 | `--expect-key <keyid>` | The key id a seal must carry. |
-| `--allowed-signers <file>` | An OpenSSH allowed_signers file for namespace cobolwork-evidence. build refuses one inside the repository. |
+| `--allowed-signers <file>` | An OpenSSH allowed_signers file for namespace cobolwork-evidence, which may also hold ml-dsa-65 keys. build refuses one inside the repository. |
+| `--require-pq` | A seal counts only with a valid ML-DSA-65 signature. |
 | `--anchor-git <repo>` | The git repository that witnesses a seal. |
 | `--ref <ref>` | The ref that counts. The default is @{upstream}. |
 | `--anchor-pin <commit>` | The witness commit an earlier verify reported. |

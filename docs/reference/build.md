@@ -21,7 +21,7 @@ cobolwork build <repo> [-- <compiler> <arg>...] [options]
 | `--provenance-format <cobolwork\|slsa>` | The record as cobolwork writes it, or an in-toto statement with the SLSA Provenance v1 predicate. |
 | `--artifact <path[,path]>` | What the compiler produced, named as subjects of the SLSA statement. |
 | `--equivalence <file[,file]>` | Ironwork equivalence statements for the programs the change edits. |
-| `--allowed-signers <file>` | An OpenSSH allowed_signers file for namespace cobolwork-evidence. build refuses one inside the repository. |
+| `--allowed-signers <file>` | An OpenSSH allowed_signers file for namespace cobolwork-evidence, which may also hold ml-dsa-65 keys. build refuses one inside the repository. |
 | `--ironwork <path>` | After a pass, run ironwork check on every program. A program ironwork rejects exits 4; one it does not model yet leaves the build undecided. |
 | `--precompile` | Translate each program that holds EXEC SQL or EXEC CICS and run the compiler on it with -fsyntax-only. |
 | `--advisories <file[,file]>` | A customer's own advisory extract (JSON), loaded for this run only. |

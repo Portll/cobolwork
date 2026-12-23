@@ -12,7 +12,7 @@ test('rejects unknown verbs with a refusal', () => {
   try {
     assert.throws(
       () => evidenceCommand('bogus', {}, { toolVersion: '1', write: () => {}, env: {} }),
-      (err) => err.message === 'evidence takes verify, seal, anchor, sign; got bogus'
+      (err) => err.message === 'evidence takes verify, seal, anchor, sign, keygen; got bogus'
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -24,7 +24,7 @@ test('rejects empty verb with a refusal', () => {
   try {
     assert.throws(
       () => evidenceCommand('', {}, { toolVersion: '1', write: () => {}, env: {} }),
-      (err) => err.message === 'evidence takes verify, seal, anchor, sign; got nothing'
+      (err) => err.message === 'evidence takes verify, seal, anchor, sign, keygen; got nothing'
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });

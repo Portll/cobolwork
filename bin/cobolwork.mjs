@@ -80,7 +80,8 @@ const USAGE = `cobolwork ${VERSION} — COBOL, JCL and CICS security analysis, n
                                compiler failed after a pass, 2 could not run
   cobolwork evidence verify|seal|anchor --evidence <dir>
                                the evidence a run records: verify its chains, seals and witnesses;
-                               seal the ledger (--ssh-key <file> or --signer <program>); anchor a seal
+                               seal the ledger (--mldsa-key <file>, and/or --ssh-key <file> or
+                               --signer <program>); anchor a seal
                                in a git witness (--anchor-git <repo> [--push]) or write an RFC 3161
                                request (--tsq <file>). verify exits 0 sealed, 1 broken or contradicted,
                                3 undetermined
@@ -143,7 +144,11 @@ Options
                         hash-chained journal and ledger there (or COBOLWORK_EVIDENCE); never inside
                         the tree being read
   --allowed-signers <file>  evidence verify and build: OpenSSH allowed_signers for namespace
-                        cobolwork-evidence; build refuses one inside the repository
+                        cobolwork-evidence, which may also hold ml-dsa-65 keys; build refuses one
+                        inside the repository
+  --mldsa-key <file>    evidence seal and sign: sign with this ML-DSA-65 key (evidence keygen
+                        --out <file> writes one)
+  --require-pq          evidence verify: a seal counts only with a valid ML-DSA-65 signature
   --anchor-git <repo>, --ref <ref>, --push, --max-unsealed <n>
                         evidence: the git witness, the ref that counts (default @{upstream}), whether
                         anchor pushes, and how many ledger records may follow the newest seal
@@ -216,6 +221,8 @@ function parseArgs(argv) {
     else if (a === '--evidence') opts.evidence = value();
     else if (a === '--name') opts.name = value();
     else if (a === '--ssh-key') opts.sshKey = value();
+    else if (a === '--mldsa-key') opts.mldsaKey = value();
+    else if (a === '--require-pq') opts.requirePq = true;
     else if (a === '--signer') opts.signer = value();
     else if (a === '--allowed-signers') opts.allowedSigners = value();
     else if (a === '--anchor-git') opts.anchorGit = value();
@@ -361,7 +368,7 @@ if (opts.evidence !== undefined && opts._.length && ![...JOURNALED, 'evidence'].
   process.stderr.write(`cobolwork: ${opts._[0]} records no evidence; ${JOURNALED.join(', ')} and evidence do\n`);
   process.exit(2);
 }
-const evidenceFlag = ['sshKey', 'signer', 'allowedSigners', 'anchorGit', 'ref', 'push', 'maxUnsealed', 'tsq', 'expectKey', 'anchorPin', 'tsr', 'tsaCa', 'cosignBundle', 'certificateIdentity', 'certificateOidcIssuer', 'cosignKey', 'trustedRoot', 'insecureIgnoreTlog'].find((k) => opts[k] !== undefined);
+const evidenceFlag = ['sshKey', 'mldsaKey', 'requirePq', 'signer', 'allowedSigners', 'anchorGit', 'ref', 'push', 'maxUnsealed', 'tsq', 'expectKey', 'anchorPin', 'tsr', 'tsaCa', 'cosignBundle', 'certificateIdentity', 'certificateOidcIssuer', 'cosignKey', 'trustedRoot', 'insecureIgnoreTlog'].find((k) => opts[k] !== undefined);
 if (opts.equivalence && !opts.base) { process.stderr.write('cobolwork: --equivalence judges a change; it needs --base\n'); process.exit(2); }
 if (evidenceFlag && opts._.length && opts._[0] !== 'evidence' && !(evidenceFlag === 'allowedSigners' && opts._[0] === 'build')) {
   process.stderr.write(`cobolwork: --${evidenceFlag.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)} is for evidence only\n`);

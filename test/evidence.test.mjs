@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { JOURNAL_KINDS, KINDS, LEDGER_KINDS, canonical, makeRecord, newChain, recordHash } from '../lib/evidence/record.mjs';
 import { EvidenceRefusal, breakStale, createExclusive, openAppend, prepareDir, readLines, syncClose, writeAll } from '../lib/evidence/store.mjs';
 import { LEDGER, LOCK, openJournal } from '../lib/evidence/journal.mjs';
-import { PAYLOAD_TYPE, SEAL_PREDICATE, STATEMENT_TYPE, anchorGit, seal, timeStampRequest } from '../lib/evidence/seal.mjs';
+import { PAYLOAD_TYPE, SEAL_PREDICATE, SEAL_PREDICATE_V1, STATEMENT_TYPE, anchorGit, pae, seal, timeStampRequest } from '../lib/evidence/seal.mjs';
 import { parseAllowedSigners } from '../lib/evidence/sshsig.mjs';
 import { verifyEvidence } from '../lib/evidence/verify.mjs';
 import { ZOWE_RULES, scanZowe } from '../lib/sets/zowe.mjs';
@@ -594,6 +594,127 @@ test('V4.7 A deleted seal breaks the seal chain', (t) => {
   unlinkSync(first.path);
   const v = verifyEvidence(d);
   assert.ok(v.broken.some((b) => b.file === `seals/${second.seq}.dsse.json` && b.check === 'seal-chain'), JSON.stringify(v.broken));
+});
+
+// An ML-DSA-65 key from `evidence keygen`, and its allowed_signers key fields.
+function pqKey(dir, name = 'pq') {
+  const out = join(dir, name);
+  const r = cli(['evidence', 'keygen', '--out', out, '--quiet']);
+  assert.equal(r.status, 0, r.stderr);
+  return { path: out, line: readFileSync(`${out}.pub`, 'utf8').trim(), keyid: JSON.parse(r.stdout).keyid };
+}
+const envelopeAt = (p) => JSON.parse(readFileSync(p, 'utf8'));
+const rewrite = (p, env) => writeFileSync(p, `${canonical(env)}\n`);
+const flipB64 = (s, at = 20) => { const b = Buffer.from(s, 'base64'); b[at] ^= 1; return b.toString('base64'); };
+function witnessed(d, s) {
+  const repo = join(d, 'anchor');
+  gitRepo(repo);
+  anchorGit(s.path, { repo, chain: ledgerChainOf(s), seq: s.seq });
+  return repo;
+}
+
+test('V4.8 An ML-DSA-65 seal verifies against allowed signers', GIT, (t) => {
+  const d = tmp(t);
+  const key = pqKey(d);
+  assert.equal(statSync(key.path).mode & 0o777, process.platform === 'win32' ? statSync(key.path).mode & 0o777 : 0o600);
+  assert.notEqual(cli(['evidence', 'keygen', '--out', key.path, '--quiet']).status, 0, 'keygen never overwrites a key');
+  run(d);
+  const s = seal(d, { mldsaKey: key.path, toolVersion: '0.0.0' });
+  assert.deepEqual(s.envelope.signatures.map((x) => [x.alg, x.keyid]), [['ml-dsa-65', key.keyid]]);
+  const repo = witnessed(d, s);
+  const v = verifyEvidence(d, { allowed: allowedFor(['ci@example.invalid', key]), anchorGit: repo, anchorRef: 'HEAD', requirePq: true });
+  const [sig] = v.signatures[0].results;
+  assert.equal(sig.valid, true, sig.reason);
+  assert.deepEqual(sig.principals, ['ci@example.invalid']);
+  assert.equal(v.signatures[0].pq, 'valid');
+  assert.equal(v.sealed, true, v.sealedReason);
+  if (process.platform !== 'win32') {
+    chmodSync(key.path, 0o644);
+    assert.throws(() => seal(d, { mldsaKey: key.path, toolVersion: '0.0.0' }), /readable by others/);
+  }
+});
+
+test('V4.9 Every signature a seal carries must verify', { ...SSH, ...GIT }, (t) => {
+  const tampers = {
+    'the ML-DSA-65 signature': (env) => { env.signatures[0].sig = flipB64(env.signatures[0].sig); },
+    'the SSH signature': (env) => { env.signatures[1].sig = flipB64(env.signatures[1].sig, 60); },
+    'the ML-DSA-65 algorithm id': (env) => { env.signatures[0].alg = 'sshsig'; },
+    'the payload': (env) => { const st = JSON.parse(Buffer.from(env.payload, 'base64')); st.predicate.sealedAt = '1970-01-01T00:00:00Z'; env.payload = Buffer.from(canonical(st)).toString('base64'); },
+  };
+  for (const [what, tamper] of Object.entries(tampers)) {
+    const d = tmp(t);
+    const pq = pqKey(d);
+    const ssh = sshKey(d);
+    run(d);
+    const s = seal(d, { mldsaKey: pq.path, sshKey: ssh.path, toolVersion: '0.0.0' });
+    assert.deepEqual(s.envelope.signatures.map((x) => x.alg), ['ml-dsa-65', 'sshsig']);
+    const allowed = allowedFor(['ci', pq], ['ci', ssh]);
+    const env = envelopeAt(s.path);
+    tamper(env);
+    rewrite(s.path, env);
+    const v = verifyEvidence(d, { allowed, anchorGit: witnessed(d, s), anchorRef: 'HEAD' });
+    assert.ok(v.signatures[0].results.some((r) => r.valid === false), `${what}: ${JSON.stringify(v.signatures[0].results)}`);
+    assert.equal(v.sealed, false, `${what} tampered must not seal: ${v.sealedReason}`);
+  }
+});
+
+test('V4.10 Under --require-pq a seal without a valid ML-DSA-65 signature does not seal', { ...SSH, ...GIT }, (t) => {
+  const d = tmp(t);
+  const pq = pqKey(d);
+  const ssh = sshKey(d);
+  run(d);
+  const s = seal(d, { mldsaKey: pq.path, sshKey: ssh.path, toolVersion: '0.0.0' });
+  const env = envelopeAt(s.path);
+  env.signatures = env.signatures.filter((x) => x.alg !== 'ml-dsa-65');
+  rewrite(s.path, env);
+  const repo = witnessed(d, s);
+  const allowed = allowedFor(['ci', pq], ['ci', ssh]);
+  const legacy = verifyEvidence(d, { allowed, anchorGit: repo, anchorRef: 'HEAD' });
+  assert.equal(legacy.sealed, true, legacy.sealedReason);
+  assert.equal(legacy.signatures[0].pq, 'absent');
+  const strict = verifyEvidence(d, { allowed, anchorGit: repo, anchorRef: 'HEAD', requirePq: true });
+  assert.equal(strict.sealed, false);
+  assert.match(strict.sealedReason, /no valid ml-dsa-65 signature/);
+  const file = join(d, 'allowed_signers');
+  writeFileSync(file, [pq, ssh].map((k) => `ci namespaces="cobolwork-evidence" ${k.line}`).join('\n'));
+  const r = cli(['evidence', 'verify', '--evidence', d, '--allowed-signers', file, '--anchor-git', repo, '--ref', 'HEAD', '--require-pq', '--quiet']);
+  assert.equal(r.status, 1, r.stdout);
+});
+
+test('V4.11 A version 1 seal still verifies', SSH, (t) => {
+  const d = tmp(t);
+  const key = sshKey(d);
+  run(d);
+  const tip = JSON.parse(readLines(join(d, LEDGER)).lines.at(-1));
+  const st = { _type: STATEMENT_TYPE, subject: [{ name: `ledger:${tip.chain}`, digest: { sha256: tip.hash } }], predicateType: SEAL_PREDICATE_V1,
+    predicate: { ledgerLength: tip.seq + 1, sealedAt: '2026-01-01T00:00:00.000Z', previousSeal: null, tool: { name: 'cobolwork', version: '0.0.0' } } };
+  const payload = Buffer.from(canonical(st));
+  const signed = spawnSync('ssh-keygen', ['-Y', 'sign', '-f', key.path, '-n', 'cobolwork-evidence'], { input: pae(PAYLOAD_TYPE, payload), timeout: 20000 });
+  assert.equal(signed.status, 0, String(signed.stderr));
+  const blob = Buffer.from(String(signed.stdout).replace(/-----[A-Z ]+-----|\s+/g, ''), 'base64');
+  mkdirSync(join(d, 'seals'), { recursive: true });
+  writeFileSync(join(d, 'seals', '0.dsse.json'), `${canonical({ payloadType: PAYLOAD_TYPE, payload: payload.toString('base64'), signatures: [{ keyid: 'SHA256:legacy', sig: blob.toString('base64') }] })}\n`);
+  const v = verifyEvidence(d, { allowed: allowedFor(['ci', key]) });
+  assert.deepEqual(v.broken, []);
+  assert.equal(v.signatures[0].version, 1);
+  assert.equal(v.signatures[0].results[0].valid, true, v.signatures[0].results[0].reason);
+  assert.equal(v.signatures[0].results[0].alg, 'sshsig');
+});
+
+test('V4.12 A version 2 signature that names no algorithm, or one not verified here, is not a pass', { ...SSH, ...GIT }, (t) => {
+  const cases = { 'no alg': [(e) => { delete e.signatures[0].alg; }, false], 'an unknown alg': [(e) => { e.signatures[0].alg = 'ml-dsa-87'; }, null] };
+  for (const [what, [tamper, expected]] of Object.entries(cases)) {
+    const d = tmp(t);
+    const pq = pqKey(d);
+    run(d);
+    const s = seal(d, { mldsaKey: pq.path, toolVersion: '0.0.0' });
+    const env = envelopeAt(s.path);
+    tamper(env);
+    rewrite(s.path, env);
+    const v = verifyEvidence(d, { allowed: allowedFor(['ci', pq]), anchorGit: witnessed(d, s), anchorRef: 'HEAD' });
+    assert.equal(v.signatures[0].results[0].valid, expected, what);
+    assert.notEqual(v.sealed, true, what);
+  }
 });
 
 // V5 - Witnesses

@@ -7,7 +7,8 @@ CycloneDX bill of materials for a COBOL estate. The scenarios in §14 are the te
 `#### <id>` heading names exactly one test, and `test/evidence.test.mjs` fails if a heading has no
 test or a test names a heading that is not here.
 
-Status: proposed, 2026-09-30. ironwork's half is `docs/evidence.md` in ironwork.
+Status: built, on cobolwork's side: every scenario in §14 has its test in `test/evidence.test.mjs`.
+ironwork's half is `docs/evidence.md` in ironwork.
 
 ---
 
@@ -154,7 +155,7 @@ One record per closed run: `{"v":1,"chain":<ledger chain>,"seq":n,"at":...,"kind
 
 ## 7. Seals
 
-`cobolwork evidence seal --evidence <dir> [--ssh-key <file> | --signer <program>] [--out <file>]`
+`cobolwork evidence seal --evidence <dir> [--mldsa-key <file>] [--ssh-key <file> | --signer <program>] [--out <file>]`
 
 1. Read the ledger to its tip under the lock.
 2. Build the statement:
@@ -162,30 +163,49 @@ One record per closed run: `{"v":1,"chain":<ledger chain>,"seq":n,"at":...,"kind
    ```json
    {"_type":"https://in-toto.io/Statement/v1",
     "subject":[{"name":"ledger:<chain>","digest":{"sha256":"<tip>"}}],
-    "predicateType":"https://github.com/Portll/cobolwork/blob/main/docs/spec/evidence.md#seal-v1",
+    "predicateType":"https://github.com/Portll/cobolwork/blob/main/docs/spec/evidence.md#seal-v2",
     "predicate":{"ledgerLength":n,"sealedAt":"...","previousSeal":{"sha256":"<digest of the last seal's envelope>"}|null,
                  "tool":{"name":"cobolwork","version":"..."}}}
    ```
 
 3. Wrap it in a DSSE envelope, `payloadType: application/vnd.in-toto+json`, and sign the DSSE
    pre-authentication encoding (PAE): `"DSSEv1" SP len(type) SP type SP len(body) SP body`.
-4. Signers:
+4. Signers. Each signature is one entry of the envelope's `signatures` list,
+   `{"alg": "<algorithm>", "keyid": "<SHA256: fingerprint>", "sig": "<base64>"}`. `keyid` keeps the
+   DSSE spelling. `alg` is outside the signed bytes; verify dispatches on it and never trusts it.
+   - `--mldsa-key <file>`: ML-DSA-65 (FIPS 204) in `node:crypto`, over the PAE, with the namespace
+     `cobolwork-evidence` as the FIPS 204 context string. `alg` is `ml-dsa-65`, `sig` is the raw
+     3309-byte signature in base64, and `keyid` is the `SHA256:` fingerprint of the DER
+     SubjectPublicKeyInfo. The key is a PKCS#8 PEM file that cobolwork reads itself, so it is
+     refused when anyone but its owner can read it. `cobolwork evidence keygen --out <file>` writes
+     one with mode 0600 and never overwrites a key. It also writes `<file>.pub`, holding the
+     `ml-dsa-65 <base64 SPKI>` fields for an allowed_signers line.
    - `--ssh-key <file>`: `ssh-keygen -Y sign -f <file> -n cobolwork-evidence` over the PAE on
-     standard input. The SSHSIG blob, base64, is the envelope's `sig`; `keyid` is the key's `SHA256:`
-     fingerprint.
+     standard input. `alg` is `sshsig`, the SSHSIG blob in base64 is `sig`, and `keyid` is the key's
+     `SHA256:` fingerprint.
    - `--signer <program>`: runs the program with the single argument `cobolwork-evidence` (the
      namespace), PAE on standard input, and takes an armoured SSHSIG from standard output, as
      `ssh-keygen -Y sign` writes one. A KMS or HSM is reached through a program that signs as
      `ssh-keygen` does (an ssh-agent backed by PKCS#11 is one), so every signature verifies one way.
    - Keyless signing (Sigstore) is the pipeline's, over the statement, and is checked by §8's cosign
      witness, not by this field.
-   - Neither: the envelope is written with `signatures: []`, which `verify` reports as unsigned.
+   - `--mldsa-key` can be given with `--ssh-key` or `--signer`. The seal then carries both
+     signatures, ML-DSA-65 first, for verifiers whose allowed signers still name only the SSH key.
+     `--expect-key` names a key that one of the signatures must carry.
+   - None of them: the envelope is written with `signatures: []`, which `verify` reports as
+     unsigned.
+
+   Seal versions: `seal-v2` seals name `alg` in every signature. `seal-v1` seals were written
+   before ML-DSA-65; their signatures are SSHSIG with no `alg`. `seal-v1` seals are read and still
+   verify, and none are written now.
 5. Write `seals/<seq>.dsse.json` and, with `--out`, a copy for the pipeline to hand to a witness.
 
 A seal chains to the one before it through `previousSeal`, so a deleted seal is a break in the
 seal chain, not an absence.
 
-**Private keys never pass through cobolwork**: it names a key file to `ssh-keygen`, which reads it.
+**SSH private keys never pass through cobolwork**: it names a key file to `ssh-keygen`, which reads
+it. An ML-DSA-65 key has no ssh-keygen form, so `node:crypto` in the cobolwork process reads it
+and holds it only for the signature. A KMS or HSM that holds an ML-DSA-65 key is not reached yet.
 
 ## 8. Witnesses
 
@@ -209,7 +229,7 @@ cut ledger. A later commit that deletes seals needs no force push, so a pipeline
 
 ## 9. Verify
 
-`cobolwork evidence verify --evidence <dir> [--allowed-signers <file>] [witness options]`
+`cobolwork evidence verify --evidence <dir> [--allowed-signers <file>] [--require-pq] [witness options]`
 
 The verdict reports these separately and never merges them:
 
@@ -220,11 +240,11 @@ The verdict reports these separately and never merges them:
 | `unrecorded` | Run journals in `runs/` no ledger record names. |
 | `open` | Run journals with no `close`. |
 | `anchored` | The newest seal in `seals/` names the ledger at a length and tip the ledger has. `null` with no seal. |
-| `sealed` | `true`: a seal read from a witness names a ledger state this ledger contains, and its signature verifies against `--allowed-signers`. `false`: a witness contradicts the ledger. `null`: undetermined, with the reason. `null` never counts as a pass. With several witnesses, one that contradicts makes it `false`; otherwise one that confirms makes it `true`, and the newest seal any of them confirms sets `unsealedTail`. |
+| `sealed` | `true`: a seal read from a witness names a ledger state this ledger contains, one of its signatures verifies against `--allowed-signers`, and none of its signatures fails. With `--require-pq`, the verifying signatures must include an ML-DSA-65 one. `false`: a witness contradicts the ledger. `null`: undetermined, with the reason. `null` never counts as a pass. With several witnesses, one that contradicts makes it `false`; otherwise one that confirms makes it `true`, and the newest seal any of them confirms sets `unsealedTail`. |
 | `unsealedTail` | Ledger records after the newest witnessed seal. |
 | `witnessCommit` | The commit the git witness's ref resolved to, for the next verification's `--anchor-pin`. |
 | `timeStamp`, `transparencyLog` | The seal an RFC 3161 response or a cosign bundle names, with the response's `genTime`, or whether the log entry was checked. |
-| `signatures` | Per seal: `keyid`, principal matched in allowed signers, `valid`. |
+| `signatures` | Per seal: its `version` (1 or 2) and `pq` (`valid`, `not valid` or `absent`), and for each signature its `alg`, `keyid`, the principal matched in allowed signers, and `valid`: `true`, `false` (it does not verify, or its key is not allowed), or `null` (an algorithm or key type not verified here, which never counts as a pass). |
 | `compliance` | Each framework clause the evidence answers, from the `evidence` rows of `rules/compliance-*.json`: `journal-records` when a run journal is present, and `journal-chain` too when `verified`. |
 
 Each `rules/compliance-*.json` holds, besides its rule rows, an `evidence` row for each kind of
@@ -239,8 +259,22 @@ journal and its chain. Provenance and the options in force are the statement's (
 
 SSHSIG verification (`ssh-ed25519`, `ecdsa-sha2-nistp256`) is done here with `node:crypto`
 against an OpenSSH `allowed_signers` file, honouring a line's `namespaces=` option. Any other key
-type, the hardware-backed `sk-` forms included, leaves `valid: null` and names the type, until a
-test key of that type is in the suite.
+type leaves `valid: null` and names the type until a test key of that type is in the suite. That
+includes the hardware-backed `sk-` forms and OpenSSH's hybrid `ssh-mldsa44-ed25519@openssh.com`.
+The same file can name ML-DSA-65 keys, as `<principals> [options] ml-dsa-65 <base64 DER SPKI>`;
+`ssh-keygen -Y verify` skips those lines. An `ml-dsa-65` signature is matched to its line by
+`keyid` and checked with `node:crypto`, using the namespace as context.
+
+Signature policy belongs to the verifier, never to the seal. A signature that fails is never
+outweighed by one that passes: a seal whose ML-DSA-65 signature verifies and whose SSH signature
+does not is `false`, and so is the reverse. `--require-pq` adds a second rule: a seal counts only
+with a valid ML-DSA-65 signature. A seal stripped to its SSH signature is then `false`, while
+without the flag it seals and `pq` reports `absent`. A `seal-v2` signature with no `alg` is
+`false`, and one whose `alg` is not verified here is `null`.
+
+Rollout order: verifiers first. Add the ML-DSA-65 key to every allowed_signers file that verifies
+these seals, then seal with `--mldsa-key` (together with `--ssh-key` during the transition), and
+turn on `--require-pq` when no verifier still depends on SSH alone.
 
 Exit: 0 when `verified` and `sealed` is `true` and `unsealedTail` is within `--max-unsealed`
 (default 0); 1 when anything is `broken` or `sealed` is `false`; 3 when undetermined; 2 for usage.
@@ -635,6 +669,27 @@ is listed in `abendRunsElsewhere` instead of reported.
 
 #### V4.7 A deleted seal breaks the seal chain
     Then  verify names the seal whose previousSeal is missing
+
+#### V4.8 An ML-DSA-65 seal verifies against allowed signers
+    Given a key from evidence keygen and an allowed_signers line naming it as ml-dsa-65
+    Then  signatures[0] has alg ml-dsa-65, valid is true and names the principal, and the seal seals
+          under --require-pq; keygen does not overwrite a key, and a key readable by others is refused
+
+#### V4.9 Every signature a seal carries must verify
+    Given a seal signed with ML-DSA-65 and SSH
+    When  a byte of either signature, the ML-DSA-65 algorithm id or the payload is changed
+    Then  a signature is valid false and sealed is false, though another may still verify
+
+#### V4.10 Under --require-pq a seal without a valid ML-DSA-65 signature does not seal
+    When  the ML-DSA-65 signature is removed from a seal signed with both
+    Then  without --require-pq it seals and reports pq absent; with it, sealed is false and exit 1
+
+#### V4.11 A version 1 seal still verifies
+    Given a seal-v1 envelope whose SSHSIG signature names no alg
+    Then  it verifies as an sshsig signature
+
+#### V4.12 A version 2 signature that names no algorithm, or one not verified here, is not a pass
+    Then  no alg is valid false, an unknown alg is valid null, and neither seals
 
 ### V5 - Witnesses
 

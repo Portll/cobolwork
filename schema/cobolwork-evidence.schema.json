@@ -20,7 +20,8 @@
    "enum": [
     "verify",
     "seal",
-    "anchor"
+    "anchor",
+    "keygen"
    ]
   },
   "verified": {
@@ -156,6 +157,30 @@
   },
   "tsq": {
    "type": "object"
+  },
+  "algorithms": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "description": "seal: the alg of each signature the seal carries, in order (ml-dsa-65, sshsig)."
+  },
+  "key": {
+   "type": "string",
+   "description": "keygen: the ML-DSA-65 private key written (PKCS#8 PEM, mode 0600)."
+  },
+  "pub": {
+   "type": "string",
+   "description": "keygen: the file holding the allowed_signers key fields."
+  },
+  "keyid": {
+   "type": "string",
+   "pattern": "^SHA256:",
+   "description": "keygen: the SHA256 fingerprint of the key's DER SubjectPublicKeyInfo."
+  },
+  "allowedSignersFields": {
+   "type": "string",
+   "description": "keygen: \"ml-dsa-65 <base64 SPKI>\", to follow the principals on an allowed_signers line."
   }
  }
 }

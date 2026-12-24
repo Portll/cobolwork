@@ -55,9 +55,10 @@ the table leaves that out.
 | `gate` | `--out`; a temporary directory as for `diff` | `git`; `cobc` (`--cobc`, or the first on `PATH` outside the repository) to syntax-check the patch | none |
 | `build` | `--out`, `--provenance`; a temporary directory as for `diff`; with `--precompile`, a temporary directory per translated program, removed after the check | `git`; the compiler named after `--` (or `cobc`), only on a pass, and with `--precompile` first with `-fsyntax-only` on each translation; `ironwork` with `--ironwork` | none from cobolwork; the compiler's own |
 | `evidence verify` | none | `git` against `--anchor-git`; `openssl` with `--tsr`; `cosign` with `--cosign-bundle` | `cosign` contacts the transparency log unless `--insecure-ignore-tlog` is given |
-| `evidence seal` | a seal in the evidence directory | `ssh-keygen` with `--ssh-key`, or the program named by `--signer` | none from cobolwork; the signer's own |
+| `evidence seal` | a seal in the evidence directory; reads the `--mldsa-key` file | `ssh-keygen` with `--ssh-key`, or the program named by `--signer`; none for `--mldsa-key`, which signs in-process | none from cobolwork; the signer's own |
 | `evidence anchor` | the seal copied into the `--anchor-git` repository and committed there; `--tsq` and a kept copy beside the seal | `git` | `git push` to the anchor repository's remote with `--push` |
-| `evidence sign` | `--out` | `ssh-keygen` or the `--signer` program | none from cobolwork; the signer's own |
+| `evidence sign` | `--out`; reads the `--mldsa-key` file | `ssh-keygen` or the `--signer` program; none for `--mldsa-key` | none from cobolwork; the signer's own |
+| `evidence keygen` | the `--out` key (mode 0600, never overwritten) and `<out>.pub` | none | none |
 
 `--out` writes a file only where it is given. The scan commands read the tree, the copy libraries
 named by `--copylib`, and the files named by `--baseline`, `--advisories` and `--policy`.

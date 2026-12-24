@@ -5,7 +5,8 @@ what reaching it gives them" - without ever claiming more than the estate's own 
 Status: the fact layer, the reach annotation and a first effect slice landed 2026-09-25
 (`lib/reach.mjs`, wired in `lib/scan.mjs`); decisions 1, 2 and the effect shape (4) are made and
 built, 3 - the measurement gate - is open. Decision 5, a verdict per path finding that uses the word
-exploitable, was made 2026-09-30 and its first slice is built (`lib/exploitability.mjs`, §9).
+exploitable, was made 2026-09-30 and its first slice is built (`lib/exploitability.mjs`, §9), with the
+witness feed (§9.5) and the verification plan (§9.7). Negatives from coverage (§9.8) are not built.
 
 ## 1. The gap
 
@@ -269,8 +270,43 @@ under `summary.feedWarnings`.
 - The newest result per fingerprint wins; on the same day a reproduction does. A result no path
   finding carries - the code changed since the test, or the route is gone - is listed under
   `summary.witnessUnmatched`.
+- A result without a `system` is refused and named under `summary.witnessFeedProblems`, as one
+  without an outcome, who or when is. It is not counted anywhere: a test nobody can place on a system
+  is not an unattributed witness, it is no witness.
 
 `summary.byWitness` counts the two outcomes. Nothing in it changes what a build blocks.
+
+The finding carries what the feeds hold for it under `exploitability.witness`: the newest result's
+own fields (`outcome`, `by`, `on`, `system`, `reference`, `evidence`) and `from`, the feed it
+came from, and under them every result by system:
+
+```json
+"witness": {
+  "outcome": "reproduced", "by": "jsmith", "on": "2026-09-28", "system": "CICSUAT1", "from": "witness.json (UAT regression, release 26.4, recorded 2026-09-29)",
+  "systems": ["CICSUAT1", "CICSUAT2"],
+  "independent": 1,
+  "results": [
+    { "outcome": "reproduced", "by": "jsmith", "on": "2026-09-28", "system": "CICSUAT1", "from": "witness.json (UAT regression, release 26.4, recorded 2026-09-29)" },
+    { "outcome": "not-reproduced", "by": "rlee", "on": "2026-09-27", "system": "CICSUAT2", "from": "uat2.json (UAT2 smoke, recorded 2026-09-27)" }
+  ]
+}
+```
+
+- `systems` is every system a result ran on, sorted, whatever the outcome.
+- `independent` is how many distinct systems reproduced it. Evidence from one system twice is one
+  piece of evidence: two reproductions on CICSUAT1 are `independent` 1, one on CICSUAT1 and one on
+  CICSUAT2 are 2. Independence is read from each result's `system` and never assumed from the feed
+  it arrived in or the person who ran it. It is a count and nothing else: it does not raise the
+  severity, and it does not decide the verdict, which the newest result does as above. A finding a
+  later test did not reproduce therefore carries the earlier reproduction in `independent` and in
+  `results`, and no confirmation.
+- `results` lists each result with its system, by system then date, and the feed it came from. A
+  `not-reproduced` result sits here with its system; it lowers nothing a reader can see except the
+  share of systems that reproduced, and it moves the finding out of no state it holds, `confirmed`
+  included where a newer reproduction made it so.
+- A result that cites a run whose journal does not place it at the finding is left out of the block
+  as it is left out of the verdict, and the finding is listed under `summary.witnessUnmatched` only
+  where no result for it remains.
 
 A result may cite the ironwork run that reproduced it, `"evidence": { "dir", "run" }`, the directory
 relative to the feed. The directory must verify (§9 of evidence.md) and its ledger must record the run;
@@ -357,6 +393,41 @@ shows only that these inputs did not, so refuting a finding needs every route to
 (§9.8).
 `bench/seed.mjs` adds planted labels: a flaw or a near-miss put into a real program, labelled by
 construction, and whether the scan reported it.
+`bench/label-models.mjs` asks two local models, each an OpenAI-compatible endpoint the operator
+names in the environment, whether a finding's input reaches its sink unchecked. A prompt shows the
+rule, the source and the sink, and the code of each statement on the route with the declarations of
+its items; it does not list the analyser's route, which a model leans towards, and which a planted
+near-miss does not have. Each model first lists the statements that test, restrict or replace the
+value, then answers `reaches`, `does-not-reach` or `unsure`. A judge, Claude Opus through the
+Claude Code command line with no tools or project settings, reads the same code and both answers
+unnamed, and answers `reaches`, `does-not-reach`, `no-consensus` where the code shown does not
+settle it, or `not-recommended` where no label should be given. `bench/label-review.mjs` is the
+operator's oversight: a sheet of each item with every answer and the code, or of a few items of
+each rule chosen the same way on every run, a ledger of the operator's rescorings, and the final
+answer per item, where a rescoring outranks the judge and the judge outranks the two models
+(operator 2026-10-08). `--calibrate` asks about findings whose
+answer is known, execution-confirmed findings and planted flaws and near-misses, and reports each
+model's and the judge's accuracy, withheld share, and how often the two models agree and are
+right. It writes no label: the rule that lets an answer stand for a label is the operator's, set
+from those numbers, and labels it then gives are a stratum of their own, never pooled with
+execution labels.
+`bench/negatives.mjs` makes programs whose answer is known by construction, for every path rule: a
+guard that makes the sink safe (an allow-list, a condition-name on a copy, a SEARCH of a table, a
+bound, a literal moved over the value) or a near-miss of one that does not, beside the source, in a
+PERFORMed paragraph, after two MOVEs, or in a called subprogram. A PARM or in-stream data comes with
+the job that hands it in, a protected field with its map, and a transient-data queue with the CSD
+that sends it out of the region. A value sent out of the program is safe only when replaced, and a
+record key only when fixed or replaced: an allow-list still lets a client pick among its keys. For
+one source per sink there are also items a reviewer must read the code for: a guard after the
+sink, a guard inside a test that never passes, a comment saying the value was checked, a paragraph
+named VALIDATE-INPUT that tests another field, and a real allow-list under a comment saying the
+value is not validated.
+Each item records cobolwork's own verdict, so a negative it reports is one of its false alarms.
+`--prompts` writes each item as the corpus's findings are asked, with every line of each file, and
+`bench/label-models.mjs --items` asks the questions in such a file without reading a corpus. `--labels`
+writes each item as a label for the precision table, source `generated`, counted as planted labels
+are: a reported positive is right, a reported negative wrong, an unreported positive missed. Its
+programs are synthetic, and the stratum is never pooled with labels from real code.
 `bench/label-interface.mjs` labels the abend findings of a subprogram fuzzed at its interface
 (evidence.md §13.6), source `execution-interface`, from one corpus run that also fuzzed every main
 program with `-L` on the repository's program directories. A main-program finding at the same rule,
@@ -375,8 +446,14 @@ its finding in a fresh scan, and one that matches no finding is counted as unjoi
 names its label source. A confirmed finding or a reported flaw is right, a refuted finding or a
 reported near-miss is wrong, and an unknown is neither: precision is the range from every unknown
 being wrong to every unknown being right, one number only where nothing is unknown. Recall comes
-from planted labels alone, the only ones where every flaw is known. The table is published with each
-release.
+from planted labels alone, the only ones where every flaw is known. `bench/label-review.mjs labels`
+writes model labels, source `model`, under the operator's rule of 2026-10-08: a finding with no known
+answer takes the judge's verdict where the judge gives one, and the operator's rescoring where there
+is one. Reaches counts right, does-not-reach wrong, and a withheld answer unknown, in a stratum of
+its own. Each count also gives its unknown share, and, with `--assumptions` naming ironwork's register
+as `ironwork assumptions --json` writes it, how many of the labels that record their runs'
+assumptions rest on one ironwork chose rather than took from IBM's manuals. Every error-severity rule with no label that is right or
+wrong in any stratum is listed as unmeasured. The table is published with each release.
 `diag/score-corpus.mjs` scores each verdict against the execution labels, with a Wilson interval over
 the labels that decided it.
 

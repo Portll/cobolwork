@@ -1,7 +1,7 @@
 # cobolwork
 
 [![CI](https://github.com/Portll/cobolwork/actions/workflows/ci.yml/badge.svg)](https://github.com/Portll/cobolwork/actions/workflows/ci.yml)
-[![Node](https://img.shields.io/badge/node-%E2%89%A518-informational)](https://nodejs.org)
+[![Node](https://img.shields.io/badge/node-%E2%89%A526-informational)](https://nodejs.org)
 [![Dependencies](https://img.shields.io/badge/dependencies-0-informational)](package.json)
 [![Licence](https://img.shields.io/badge/licence-AGPL--3.0--or--later-informational)](LICENSE)
 
@@ -34,7 +34,7 @@ follows. To run from a checkout instead:
 
     git clone https://github.com/Portll/cobolwork && cd cobolwork && npm link
 
-Node 22 or later. No dependencies, runtime or development. `npm link` puts `cobolwork` on your PATH;
+Node 26 or later. No dependencies, runtime or development. `npm link` puts `cobolwork` on your PATH;
 adding `bin/` to PATH does the same thing. GnuCOBOL is needed only to regrade the parser or validate
 benchmark cases. In a GitHub workflow, `uses: Portll/cobolwork@main` runs the build gate on a pull
 request and writes SARIF for code scanning: [docs/github-action.md](docs/github-action.md).
@@ -49,6 +49,25 @@ request and writes SARIF for code scanning: [docs/github-action.md](docs/github-
 | `cobolwork diff <repo> --base <ref>` | what a change reaches: layouts it moves in programs nobody edited, new call targets, findings it adds or removes |
 | `cobolwork build <repo> [--base <ref>] [-- <compiler> …]` | the build gate: every finding ranked LOW to KNOWN-EXPLOITABLE, the build stopped on the ones the policy blocks and on compiler options that let a bad index corrupt storage, and the compiler run only on a pass |
 | `cobolwork parse <file>` | one file's structure, for debugging |
+
+Every command, option, exit status, environment variable and site file key is in the [reference](docs/reference/README.md).
+
+## Scope
+
+Reads: COBOL (fixed, free, variable and terminal format), copybooks, JCL, CICS BMS maps and CSD
+definitions, Db2 SQL and DDL, IMS DBDs, PSBs and DL/I calls, PL/I and HLASM. IBM Enterprise COBOL is
+the reference; GnuCOBOL and Micro Focus forms are read where the parser handles them.
+
+Refuses or leaves out: what no reader recognises is named in the report, and any unread source sets
+`coverageIncomplete`. Macros are not expanded, PL/I pointer and preprocessor flow is listed and not
+followed, and nothing is run.
+
+Unmeasured: rule precision is counted per label stratum (execution, planted, synthetic and model), and
+some error-severity rules have no label in any stratum. `bench/precision.mjs` lists them.
+
+Needs: Node 26 or later and no dependencies. ironwork is optional, for `build`, `gate` and compile checks.
+
+[docs/SCOPE.md](docs/SCOPE.md) gives each of these with where to check it.
 
 ## What it finds
 
@@ -124,7 +143,10 @@ Findings carry no source text, so a report can be stored and passed on without c
 with it.
 
 `trace` is one route, the shortest, and sources that reach one sink are merged into one finding,
-counted in `sources`. With `--all-routes`, `scan` and `flow` give each path finding `routes`: every
+counted in `sources`. `hops` is that route's length in data items, source and sink included: 1
+where the operation reads the item the input arrived in, and a group an item is read through or
+written into counts one as a `MOVE` does (`docs/spec/flow-graph.md` §3.1). It is a length and
+nothing else: it is outside the fingerprint and changes no severity or verdict. With `--all-routes`, `scan` and `flow` give each path finding `routes`: every
 source, and every statement on any route from one of them to the sink, by verb, file and line.
 `complete` is false where the walk stopped at its budget or a step has no statement the engine can
 place. It leaves out no statement on a route the engine follows, and may name one no route takes:

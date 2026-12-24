@@ -58,6 +58,11 @@ test('obsolete: each documented element once, at its line', () => {
   assert.deepEqual(items('obsolete-go-to-without-name'), [], 'a GO TO that names its target is not reported');
 });
 
+test('obsolete: ENTER is the statement, not a word in a DISPLAY whose quotes the lexer dropped, and a trailing JCL card is not a GO TO', () => {
+  assert.deepEqual(of('obsolete-enter', 'NOTOBS.cbl').map((f) => f.line), [10]);
+  assert.deepEqual(of('dead-code-statements', 'NOTOBS.cbl'), []);
+});
+
 test('the set keeps the rule-set invariants outside the registry', () => {
   assert.equal(out.tool, toolName('practice'));
   for (const key of ['findings', 'byRule', 'filesScanned', 'nosrc', 'coverageIncomplete']) assert.ok(key in out.summary, key);

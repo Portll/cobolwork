@@ -58,7 +58,7 @@ test('procedure obsolete elements (USE DEBUGGING, DEBUG-ITEM, ENTER, REVERSED) a
     w('PROCEDURE'), w('DIVISION'), period,
     w('USE'), w('DEBUGGING'), period,
     w('DEBUG-ITEM'), period,
-    w('ENTER'), period,
+    w('ENTER'), w('COBOL'), period,
     w('REVERSED'), period,
   ];
   const result = obsoleteIn(tokens, []);
@@ -66,7 +66,7 @@ test('procedure obsolete elements (USE DEBUGGING, DEBUG-ITEM, ENTER, REVERSED) a
     { rule: 'obsolete-debugging-declarative', tok: tokens[3], item: 'USE FOR DEBUGGING' },
     { rule: 'obsolete-debugging-declarative', tok: tokens[6], item: 'DEBUG-ITEM' },
     { rule: 'obsolete-enter', tok: tokens[8], item: 'ENTER' },
-    { rule: 'obsolete-reversed', tok: tokens[10], item: 'REVERSED' },
+    { rule: 'obsolete-reversed', tok: tokens[11], item: 'REVERSED' },
   ]);
 });
 

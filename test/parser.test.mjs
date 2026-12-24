@@ -245,3 +245,10 @@ test('UNSTRING writes every receiver and each field its DELIMITER IN, COUNT IN, 
   const st = p.statements.find((s) => s.verb === 'UNSTRING');
   assert.deepEqual(st.targets.map((t) => t.u).filter((u) => u !== 'IN'), ['B', 'D', 'C', 'E', 'C2', 'P', 'T']);
 });
+
+test('JCL cards around a free-format program are not code', () => {
+  const src = ['//HELLO JOB', '//COB.SYSIN DD *', 'IDENTIFICATION DIVISION.', 'PROGRAM-ID. HELLO.', 'PROCEDURE DIVISION.',
+    'MAIN-PARA.', '    DISPLAY "HELLO".', '    STOP RUN.', '//GO.SYSPRINT DD SYSOUT=A', '//', ''].join('\n');
+  const [p] = parseSource(src, 'HELLO.cob').programs;
+  assert.deepEqual(p.statements.map((s) => s.verb), ['DISPLAY', 'STOP']);
+});
